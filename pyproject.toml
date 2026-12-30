@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mitgeurim"
-version = "0.1.0"
+version = "0.1.1"
 description = "Find where a request to an AI agent is unclear by asking a cheap model several times and counting where its plans differ."
 readme = "README.md"
 license = "MIT"

@@ -11,6 +11,7 @@ from typing import Any
 from .runner import CallError
 
 LETTERS = "ABCDEFGH"
+SEVERAL = re.compile(r"[A-H](?:(?: ?[,/+&] ?| and |, and )[A-H])+")
 
 QUESTIONS = """Below is a request that someone wants to give to an AI agent. Do not carry it out.
 
@@ -54,8 +55,9 @@ def clean(value: Any, limit: int = 300) -> str:
 def normal(text: str) -> str:
     """Letters and digits only, in one case, so that 'JSON file.' equals 'json file'."""
     text = unicodedata.normalize("NFKC", text).casefold()
+    text = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", text)  # 1,000 is 1000, but 1,5 is not 15
     # Signs that change a value stay: -5 is not 5, 1.5 is not 15, C++ is not C.
-    text = re.sub(r"(?<=\d)[.,:/](?=\d)|-(?=\d)|[+#%$<>=]", lambda m: {",": ""}.get(m[0], f"\0{ord(m[0])}\0"), text)
+    text = re.sub(r"(?<=\d)[.,:/](?=\d)|-(?=\d)|[+#%$<>=]", lambda m: f"\0{ord(m[0])}\0", text)
     text = re.sub(r"[^\w\0]+|_", " ", text)
     return " ".join(text.split())
 
@@ -132,7 +134,7 @@ def read_choice(entry: Any, options: list[str], run: int) -> str:
     """The chosen option in its original wording, the run's own words, or "" when there is no answer."""
     if not isinstance(entry, dict):
         entry = {"choice": entry}
-    choice = clean(entry.get("choice"), 120)
+    choice = clean(entry.get("choice"), 200)
     letter = re.fullmatch(r"\(?([A-Ha-h])[).:]?", choice)
     if letter:
         place = LETTERS.index(letter[1].upper())
@@ -140,9 +142,16 @@ def read_choice(entry: Any, options: list[str], run: int) -> str:
             return options[order(len(options), run)[place]]
         choice = ""  # a letter that was not offered, often with the run's own words next to it
     words = clean(entry.get("other"), 120) if normal(choice) in ("other", "") else choice
+    with_letter = re.fullmatch(r"\(?[A-H][).:] ?(.+)", words)  # "B) Go" instead of "B"
     for option in options:
-        if same(option) == same(words):
+        if same(option) == same(words) or (with_letter and same(option) == same(with_letter[1])):
             return option
+    if SEVERAL.fullmatch(choice):  # "A, B": the letters mean something else in every run
+        places = [LETTERS.index(c) for c in re.findall(r"\b[A-H]\b", choice)]
+        if max(places) < len(options):
+            chosen = {order(len(options), run)[place] for place in places}
+            return " + ".join(options[index] for index in sorted(chosen))
+    words = clean(words, 120)
     return words if normal(words) else ""
 
 

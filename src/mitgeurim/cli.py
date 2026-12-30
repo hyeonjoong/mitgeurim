@@ -6,7 +6,9 @@ import argparse
 import hashlib
 import json
 import math
+import shlex
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +41,8 @@ def store_for(request: Path) -> Path:
 
 
 def round_file(request: Path) -> Path:
-    name = request.resolve().name
+    # macOS hands out one Korean file name in two forms, typed (NFC) and completed by the shell (NFD).
+    name = unicodedata.normalize("NFC", request.resolve().name)
     return store_for(request) / "rounds" / f"{name}-{hashlib.sha256(name.encode('utf-8')).hexdigest()[:8]}.json"
 
 
@@ -47,13 +50,22 @@ def load_round(request: Path) -> dict[str, Any]:
     path = round_file(request)
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
-        if record["format"] != 1:
+        if record["format"] != 1 or not isinstance(record["command"], list):
             raise ValueError
         return record
     except FileNotFoundError:
         raise Problem(f"Nothing is saved for {request}. Start with: mitgeurim ask {request}") from None
     except (OSError, ValueError, KeyError, TypeError):
         raise Problem(f"The saved round cannot be read: {path}. Delete it and start with mitgeurim ask.") from None
+
+
+def saved_command(record: dict[str, Any]) -> list[str]:
+    """The command of the last round, if it is Claude Code as this tool starts it. The folder can come with someone else's project."""
+    command = record["command"]
+    if len(command) > 3 and command == default_command(command[3]):
+        return command
+    shown = plan.clean(shlex.join(map(str, command)))
+    raise Problem(f"The last round used another command, and a command from a saved file is not started unasked. If you know it, give it again with --command. It was: {shown}")
 
 
 def make_runner(args: argparse.Namespace, command: list[str]) -> Runner:
@@ -116,7 +128,7 @@ def again(args: argparse.Namespace) -> None:
     context = read_file(args.context, "context file") if args.context else ""
     if (request, context) == (before["request"], before["context"]):
         raise Problem("Neither the request nor the context changed since the last round, so there is nothing to compare.")
-    command = split_command(args.command) if args.command else default_command(args.model) if args.model else before["command"]
+    command = split_command(args.command) if args.command else default_command(args.model) if args.model else saved_command(before)
     if command != before["command"]:
         print("Note: another command or model than last time. A difference can come from that and not from the request.", file=sys.stderr)
     runner = make_runner(args, command)

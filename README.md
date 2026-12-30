@@ -55,7 +55,7 @@ You need Python 3.11 or newer and Claude Code, or another command that reads a p
 mitgeurim ask request.md --context CLAUDE.md
 ```
 
-Fill in the blanks that matter, add them to `request.md`, then look at what changed:
+Fill in the blanks that matter, add them to `request.md`, then look at what changed. The report lists what was closed, opened or newly settled:
 
 ```bash
 mitgeurim again request.md
@@ -67,7 +67,7 @@ mitgeurim again request.md
 | `--runs N` | independent runs, default 6 |
 | `--questions N` | most questions, default 10 |
 | `--model NAME` | model for `claude -p`, default haiku |
-| `--command "CMD"` | another command. It is started without a shell |
+| `--command "CMD"` | another command. It is started without a shell. Give it to `again` too: a command from a saved file is not started unasked |
 | `--max-cost`, `--max-time`, `--timeout`, `--parallel` | limits on dollars, on total time, on one call and on calls at once, default 0.25 dollars, 600 s, 180 s per call, 3 at once |
 | `--json` | JSON instead of Markdown |
 
@@ -112,7 +112,7 @@ A fifth pair (`loans` in the examples) was written and run by another agent, whi
 - The settled count rose again, from 0 to 4. Open points rose from 5 to 6 and disagreement did not fall.
 - In five of the six open points only one run differed. Some of these runs seem to mean the same as the others and had written it in their own words instead of picking the listed answer. Such points are open only by the count.
 
-The review then corrected some counting errors. Counting the saved answers of all five pairs again gave the same tables.
+The review then corrected some counting errors. Counting the saved answers of all five pairs again gave the same tables, also with the corrections of 0.1.1.
 
 In both trials the lists react to a clearer request. Whether the final work gets better was not tested.
 

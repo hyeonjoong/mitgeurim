@@ -24,6 +24,15 @@ The same 10 questions were asked again of 5 runs.
 - What must stay untouched?
   Before: File contents and image data (rename only, never re-encode) (5). Now: File contents and image data (rename only, never re-encode) (4), Subfolders and their contents inside photos/ (1).
 
+## Settled now, not settled before
+
+- What does 'sensible order' mean for the photos?
+  Before: Chronological by the date the photo was taken (EXIF or file metadata) (5). Now: Chronological by the date the photo was taken (EXIF or file metadata) (5) (from: "in order of the time taken").
+- How should the photos be renamed?
+  Before: Date plus sequence number (e.g. 2026-12-30_001.jpg) (5). Now: Date plus sequence number (e.g. 2026-12-30_001.jpg) (5) (from: "YYYY-MM-DD_NNN.jpg").
+- What language and environment should the script be written in?
+  Before: Python using third-party packages such as Pillow or exifread (5). Now: Bash/zsh shell script (5) (from: "Write a bash script").
+
 Only the old questions were asked. A change can raise new ones: `mitgeurim ask` makes a new list.
 
 New calls: 0, answers reused from earlier: 5, cost $0.0000.

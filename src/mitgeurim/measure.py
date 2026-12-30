@@ -8,6 +8,8 @@ from typing import Any
 
 from .plan import clean, normal, same
 
+UNSPACED = "\u3005\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"  # Japanese and Chinese put no spaces between words
+
 
 def disagreement(counts: list[int]) -> float:
     """The share of pairs of runs that gave different answers: 0 when all agree, 1 when all differ."""
@@ -23,8 +25,9 @@ def is_quoted(quote: str, source: str) -> bool:
     if len(words.replace(" ", "")) < 4:
         return False
     # Korean particles follow a word without a space, so a quote may stop before one: "14일" in "14일이", "pg_dump" in "pg_dump의".
-    end = "" if "\uac00" <= words[-1] <= "\ud7a3" else "(?=[ \uac00-\ud7a3])"
-    return re.search(f" {re.escape(words)}{end}", f" {normal(source)} ") is not None
+    start = "" if re.match(f"[{UNSPACED}]", words[0]) else f"(?<=[ {UNSPACED}])"
+    end = "" if re.match(f"[\uac00-\ud7a3{UNSPACED}]", words[-1]) else f"(?=[ \uac00-\ud7a3{UNSPACED}])"
+    return re.search(f"{start}{re.escape(words)}{end}", f" {normal(source)} ") is not None
 
 
 def group(given: list[dict[str, str]], options: list[str], source: str) -> list[dict[str, Any]]:
@@ -101,7 +104,7 @@ def by_kind(result: dict[str, Any], kind: str) -> list[dict[str, Any]]:
 
 def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     """What happened to each question between two rounds with the same question list."""
-    changes: dict[str, list[dict[str, Any]]] = {"closed": [], "still_open": [], "newly_open": [], "unmeasured": []}
+    changes: dict[str, list[dict[str, Any]]] = {"closed": [], "still_open": [], "newly_open": [], "newly_settled": [], "no_longer_settled": [], "unmeasured": []}
     for old, new in zip(before["points"], after["points"], strict=True):
         pair = {"before": old, "after": new}
         if new["kind"] == "unmeasured":
@@ -110,6 +113,10 @@ def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, list[dic
             changes["still_open" if new["kind"] == "open" else "closed"].append(pair)
         elif new["kind"] == "open":
             changes["newly_open"].append(pair)
+        elif new["kind"] == "settled" != old["kind"]:
+            changes["newly_settled"].append(pair)
+        elif old["kind"] == "settled" != new["kind"]:
+            changes["no_longer_settled"].append(pair)
     for pairs in changes.values():
         pairs.sort(key=lambda pair: (-pair["after"]["disagreement"], pair["after"]["number"]))
     return changes

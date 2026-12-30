@@ -104,6 +104,11 @@ def test_exactly_half_quoted_is_not_settled():
         ("limit 15 rows", "limit 1.5 rows", False),
         ("pg_dump", "pg_dump의 custom 형식", True),
         ("pg_dump", "pg_dumpall로", False),
+        ("曲名だけを印刷", "楽譜を読み、曲名だけを印刷してください", True),
+        ("PDFファイル", "楽譜はPDFファイルとして保存", True),
+        ("保存成PDF", "请把曲目保存成PDF文件", True),
+        ("保存成PDF", "请把曲目保存成PDFA文件", False),
+        ("copy 15 files", "copy 1,5 files", False),
     ],
 )
 def test_quotes_must_stand_in_the_request(quote, source, found):
@@ -113,6 +118,8 @@ def test_quotes_must_stand_in_the_request(quote, source, found):
 def test_normal_keeps_what_changes_the_meaning():
     assert normal("JSON file.") == normal("json  FILE")
     assert normal("1,000") == normal("1000")
+    assert normal("1,234,567") == normal("1234567")
+    assert normal("1,5 hours") != normal("15 hours")
     for left, right in (("-5", "5"), ("1.5", "15"), ("C++", "C"), ("C#", "C"), ("12%", "12"), ("> 3", "3"), ("$5", "5")):
         assert normal(left) != normal(right)
 
@@ -134,6 +141,22 @@ def test_choices_in_other_shapes():
     assert read_choice({"choice": "D"}, options, 0) == ""
     assert read_choice(None, options, 0) == ""
     assert read_choice({"choice": "D", "other": "a warm grey"}, options, 0) == "a warm grey"
+
+
+def test_a_letter_with_the_answer_next_to_it_is_that_answer():
+    options = ["Plain text", "HTML page", "CSV"]
+    assert [read_choice({"choice": c}, options, run) for run, c in enumerate(("A) Plain text", "C. Plain text", "B: plain text"))] == ["Plain text"] * 3
+    assert read_choice({"choice": "C: drive"}, options, 0) == "C: drive"
+
+
+def test_several_letters_are_mapped_back_to_the_options():
+    options = ["red", "green", "blue"]
+    assert [read_choice({"choice": "A, B"}, options, run) for run in range(3)] == ["red + green", "green + blue", "red + blue"]
+    assert read_choice({"choice": "C and A"}, options, 0) == "red + blue"
+    assert read_choice({"choice": "A, H"}, options, 0) == "A, H"
+    question = [{"question": "Q", "options": options}]
+    rows = [read_plan('{"answers": {"1": {"choice": "A, B"}}}', question, run) for run in range(2)]
+    assert measure(question, rows, "")["points"][0]["kind"] == "open"
 
 
 def test_questions_are_cleaned_and_bad_ones_dropped():
@@ -176,7 +199,9 @@ def test_compare():
         return {"points": [{"number": i, "kind": k, "disagreement": 0.5 if k == "open" else 0} for i, k in enumerate(kinds, 1)]}
 
     changes = compare(result("open", "open", "assumed", "settled", "open"), result("settled", "open", "open", "settled", "unmeasured"))
-    assert {k: [p["after"]["number"] for p in v] for k, v in changes.items()} == {"closed": [1], "still_open": [2], "newly_open": [3], "unmeasured": [5]}
+    assert {k: [p["after"]["number"] for p in v] for k, v in changes.items()} == {"closed": [1], "still_open": [2], "newly_open": [3], "newly_settled": [], "no_longer_settled": [], "unmeasured": [5]}
+    changes = compare(result("assumed", "settled", "unmeasured", "unmeasured", "assumed"), result("settled", "assumed", "assumed", "settled", "assumed"))
+    assert {k: [p["after"]["number"] for p in v] for k, v in changes.items()} == {"closed": [], "still_open": [], "newly_open": [], "newly_settled": [1, 4], "no_longer_settled": [2], "unmeasured": []}
 
 
 def test_options_that_differ_only_in_signs_stay_apart():

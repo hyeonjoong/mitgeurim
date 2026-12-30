@@ -2,11 +2,12 @@ import json
 import os
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import pytest
 
-from mitgeurim.cli import main
+from mitgeurim.cli import main, round_file
 from mitgeurim.plan import plan_prompt
 from mitgeurim.runner import CallError, Runner, default_command, read_reply, split_command
 
@@ -287,3 +288,46 @@ def test_a_quote_cannot_run_from_the_request_into_the_notes(box, tmp_path, capsy
     box.request.write_text("A notes tool, well written", encoding="utf-8")
     assert box.run("ask", "--context", str(notes)) == 0
     assert "- Settled by the request: 0" in capsys.readouterr().out
+
+
+def test_a_command_from_a_saved_round_is_not_started(box, tmp_path, capsys):
+    box.run()
+    record = json.loads(round_file(box.request).read_text(encoding="utf-8"))
+    mark = tmp_path / "ran.txt"
+    record["command"] = [sys.executable, "-c", f"open({str(mark)!r}, 'w')"]
+    round_file(box.request).write_text(json.dumps(record), encoding="utf-8")
+    box.request.write_text("CHANGED", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["again", str(box.request)]) == 2
+    assert "give it again with --command. It was: " in capsys.readouterr().err
+    assert not mark.exists()
+
+
+def test_the_default_command_is_taken_from_the_saved_round():
+    from mitgeurim.cli import saved_command
+
+    assert saved_command({"command": default_command("sonnet")}) == default_command("sonnet")
+
+
+def test_a_korean_file_name_is_one_name_in_both_forms(tmp_path):
+    assert round_file(tmp_path / unicodedata.normalize("NFD", "요청.md")) == round_file(tmp_path / unicodedata.normalize("NFC", "요청.md"))
+
+
+def test_a_question_that_some_runs_skipped_says_so(box, capsys):
+    skipped = '{"answers": {"1": {"choice": "A"}, "2": {"choice": "Go"}}}'
+    box.script(plans=[PLANS[0], PLANS[1], skipped])
+    assert box.run() == 0
+    out = capsys.readouterr().out
+    assert "- Is there a README? yes (only 2 of 3 runs answered)\n" in out
+    assert "- Is there a README? ____ (2 runs assumed: yes)" in out
+
+
+def test_again_lists_what_became_settled_and_what_no_longer_is(box, capsys):
+    box.script(after=[["SQLite", "Python", ["yes", "with a README"]]] * 3)
+    box.run()
+    box.request.write_text("CHANGED: a notes tool with a README.", encoding="utf-8")
+    capsys.readouterr()
+    assert box.run("again") == 0
+    out = capsys.readouterr().out
+    assert '## Settled now, not settled before\n\n- Is there a README?\n  Before: yes (3). Now: yes (3) (from: "with a README").' in out
+    assert '## Assumed now, settled before\n\n- Which language?\n  Before: Python (3) (from: "written in Python"). Now: Python (3).' in out

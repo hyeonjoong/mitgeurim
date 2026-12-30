@@ -16,6 +16,10 @@ def spread(point: dict[str, Any]) -> str:
     return ", ".join(parts)
 
 
+def only_some(point: dict[str, Any], runs: int) -> str:
+    return "" if point["answered"] == runs else f" (only {point['answered']} of {runs} runs answered)"
+
+
 def joined(point: dict[str, Any]) -> list[str]:
     """The other wordings behind an answer. They were counted as one because of a shared quote, which can be wrong."""
     return [f"  Counted as the same answer because of a shared quote: {' / '.join(a['wordings'])}" for a in point["answers"] if len(a["wordings"]) > 1]
@@ -56,7 +60,7 @@ def addition(result: dict[str, Any]) -> list[str]:
         return []
     lines = ["## Proposed addition to the request", "", "Fill in the blanks. Delete the lines that do not matter to you.", "", "```text"]
     lines += [blank(p, f"runs chose: {spread(p)}") for p in opened]
-    lines += [blank(p, f"every run assumed: {p['answers'][0]['answer']}") for p in assumed]
+    lines += [blank(p, f"{'every run' if p['answered'] == result['runs'] else str(p['answered']) + ' runs'} assumed: {p['answers'][0]['answer']}") for p in assumed]
     return [*lines, "```", ""]
 
 
@@ -71,15 +75,15 @@ def ask_text(record: dict[str, Any], usage: dict[str, Any]) -> str:
     if opened:
         lines += ["## Open points, most disagreement first", ""]
         for place, p in enumerate(opened, 1):
-            lines += [f"{place}. {p['question']}", f"   {spread(p)}. Two runs differ {percent(p['disagreement'])} of the time.", *wording_note(p)]
+            lines += [f"{place}. {p['question']}", f"   {spread(p)}. Two runs differ {percent(p['disagreement'])} of the time{only_some(p, result['runs'])}.", *wording_note(p)]
         lines.append("")
     if assumed:
         lines += ["## Assumed by every run, not in the request", "", "Agreement shows what a model does by default. It does not show that you want it.", ""]
-        lines += [f"- {p['question']} {p['answers'][0]['answer']}" for p in assumed] + [""]
+        lines += [f"- {p['question']} {p['answers'][0]['answer']}{only_some(p, result['runs'])}" for p in assumed] + [""]
     if settled:
         lines += ["## Settled by the request", ""]
         for p in settled:
-            lines += [f'- {p["question"]} {p["answers"][0]["answer"]} (from: "{p["quote"]}")', *joined(p)]
+            lines += [f'- {p["question"]} {p["answers"][0]["answer"]} (from: "{p["quote"]}"){only_some(p, result["runs"])}', *joined(p)]
         lines.append("")
     lines += not_measured(result)
     lines += plan_rest(result)
@@ -113,7 +117,7 @@ def again_text(before: dict[str, Any], record: dict[str, Any], changes: dict[str
         for pair in changes["closed"]:
             new = pair["after"]
             why = f'from: "{new["quote"]}"' if new["kind"] == "settled" else "not in the request, so this may be chance or a new default"
-            lines.append(f"- {new['question']} {new['answers'][0]['answer']} ({why})")
+            lines.append(f"- {new['question']} {new['answers'][0]['answer']} ({why}){only_some(new, result['runs'])}")
             lines += joined(new)
         lines.append("")
     for key, title in (("still_open", "Still open"), ("newly_open", "Open now, not open before")):
@@ -123,6 +127,18 @@ def again_text(before: dict[str, Any], record: dict[str, Any], changes: dict[str
                 old, new = pair["before"], pair["after"]
                 lines += [f"- {new['question']}", f"  Before: {spread(old) or 'no answer'}. Now: {spread(new)}.", *wording_note(new)]
             lines.append("")
+    if changes["newly_settled"]:
+        lines += ["## Settled now, not settled before", ""]
+        for pair in changes["newly_settled"]:
+            old, new = pair["before"], pair["after"]
+            lines += [f"- {new['question']}", f"  Before: {spread(old) or 'no answer'}. Now: {spread(new)} (from: \"{new['quote']}\").", *joined(new)]
+        lines.append("")
+    if changes["no_longer_settled"]:
+        lines += ["## Assumed now, settled before", ""]
+        for pair in changes["no_longer_settled"]:
+            old, new = pair["before"], pair["after"]
+            lines += [f"- {new['question']}", f"  Before: {spread(old)} (from: \"{old['quote']}\"). Now: {spread(new)}.", *joined(new)]
+        lines.append("")
     lines += not_measured(result)
     lines += ["Only the old questions were asked. A change can raise new ones: `mitgeurim ask` makes a new list.", "", usage_line(usage)]
     return "\n".join(lines) + "\n"
